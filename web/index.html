@@ -1,0 +1,644 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>磁盘空间诊断 · openKylin</title>
+<style>
+:root {
+  color-scheme:light;
+  --ink:#173d48;
+  --teal:#207b83;
+  --muted:#65777c;
+  --line:#dce5e7;
+  --paper:#f4f7f8;
+  --white:#fff
+}
+* {
+  box-sizing:border-box
+}
+body {
+  margin:0;
+  background:var(--paper);
+  font:16px/1.65 "Microsoft YaHei","PingFang SC",sans-serif;
+  color:var(--ink)
+}
+button,input,select {
+  font:inherit
+}
+button {
+  cursor:pointer
+}
+button:disabled {
+  cursor:wait;
+  opacity:.55
+}
+button:focus-visible,input:focus-visible,select:focus-visible {
+  outline:3px solid #68bfc6;
+  outline-offset:3px
+}
+header {
+  background:#153b46;
+  color:white;
+  padding:24px max(5vw,24px);
+  display:flex;
+  justify-content:space-between;
+  gap:24px;
+  align-items:center
+}
+header strong {
+  font-size:20px;
+  letter-spacing:.03em
+}
+header span {
+  font-size:14px;
+  color:#b5d4dc
+}
+main {
+  max-width:1280px;
+  margin:36px auto 70px;
+  padding:0 28px
+}
+h1 {
+  font-size:32px;
+  margin:0 0 7px;
+  letter-spacing:-.03em
+}
+p {
+  margin:0
+}
+h2 {
+  font-size:21px;
+  margin:0 0 18px
+}
+.intro {
+  color:var(--muted);
+  margin-bottom:26px
+}
+.scanner {
+  background:white;
+  border:1px solid var(--line);
+  border-radius:14px;
+  padding:24px
+}
+.pathrow {
+  display:flex;
+  align-items:end;
+  gap:14px
+}
+.field {
+  display:flex;
+  flex-direction:column;
+  gap:6px
+}
+.pathfield {
+  flex:1
+}
+label {
+  font-size:14px;
+  color:#526a70
+}
+input,select {
+  width:100%;
+  border:1px solid #c7d5d9;
+  border-radius:7px;
+  padding:10px 12px;
+  background:white;
+  color:var(--ink)
+}
+input[type=number] {
+  min-width:85px
+}
+.primary {
+  background:var(--teal);
+  border:1px solid var(--teal);
+  border-radius:7px;
+  color:#fff;
+  padding:11px 25px;
+  white-space:nowrap
+}
+.options {
+  display:grid;
+  grid-template-columns:1fr 1fr 1.4fr 1fr;
+  gap:18px;
+  margin-top:18px;
+  max-width:860px
+}
+.hint {
+  color:var(--muted);
+  font-size:14px;
+  margin-top:14px
+}
+.message {
+  margin-top:18px;
+  padding:13px 16px;
+  border-radius:8px;
+  background:#e3f1ed;
+  color:#245e4c;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere
+}
+.message.error {
+  background:#ffebe7;
+  color:#993c2b
+}
+.message.partial {
+  background:#fff3d8;
+  color:#825f19
+}
+.empty {
+  margin:34px 0;
+  padding:48px 24px;
+  text-align:center;
+  border:1px dashed #bcced2;
+  border-radius:14px;
+  color:var(--muted)
+}
+.empty strong {
+  display:block;
+  font-size:22px;
+  color:var(--ink);
+  margin-bottom:8px
+}
+.resulthead {
+  display:flex;
+  justify-content:space-between;
+  gap:15px;
+  align-items:center;
+  margin:30px 0 16px
+}
+.resultpath {
+  max-width:840px;
+  color:var(--muted);
+  font-size:14px;
+  overflow-wrap:anywhere
+}
+.export {
+  background:white;
+  border:1px solid #bed1d7;
+  color:var(--ink);
+  border-radius:7px;
+  padding:9px 17px;
+  white-space:nowrap
+}
+.metrics {
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:15px
+}
+.metric {
+  background:white;
+  border:1px solid var(--line);
+  border-radius:12px;
+  padding:20px 23px
+}
+.metric label {
+  display:block
+}
+.metric strong {
+  display:block;
+  font-size:30px;
+  letter-spacing:-.03em;
+  margin:4px 0
+}
+.metric small {
+  color:var(--muted);
+  font-size:13px
+}
+.grid {
+  display:grid;
+  grid-template-columns:1.5fr 1fr;
+  gap:20px;
+  margin-top:22px
+}
+.panel {
+  background:white;
+  border:1px solid var(--line);
+  border-radius:12px;
+  padding:24px;
+  min-width:0
+}
+.tabrow {
+  display:flex;
+  gap:24px;
+  border-bottom:1px solid var(--line);
+  margin-bottom:10px
+}
+.tab {
+  border:0;
+  border-bottom:3px solid transparent;
+  color:var(--muted);
+  background:none;
+  padding:0 0 12px
+}
+.tab[aria-selected=true] {
+  color:var(--teal);
+  border-color:var(--teal);
+  font-weight:bold
+}
+.ranking {
+  list-style:none;
+  padding:0;
+  margin:0
+}
+.ranking li {
+  padding:17px 0;
+  border-bottom:1px solid #edf1f2
+}
+.ranking li:last-child {
+  border:0
+}
+.filerow {
+  display:flex;
+  justify-content:space-between;
+  align-items:baseline;
+  gap:12px
+}
+.filename {
+  overflow-wrap:anywhere;
+  min-width:0;
+  font-weight:600
+}
+.filesize {
+  white-space:nowrap;
+  color:var(--teal);
+  font-variant-numeric:tabular-nums
+}
+.filepath {
+  font:13px/1.6 Consolas,monospace;
+  color:#788b91;
+  overflow-wrap:anywhere;
+  margin:4px 0 10px
+}
+.track {
+  height:6px;
+  border-radius:8px;
+  background:#edf3f4;
+  overflow:hidden
+}
+.bar {
+  height:100%;
+  border-radius:8px;
+  background:#358c94;
+  min-width:2px
+}
+.type {
+  margin:17px 0
+}
+.type .filerow {
+  font-size:14px;
+  margin-bottom:8px
+}
+.type .filename {
+  font-weight:400
+}
+.types-scroll {
+  max-height:480px;
+  overflow:auto;
+  padding-right:6px
+}
+.note {
+  font-size:14px;
+  color:var(--muted);
+  margin-top:18px
+}
+.notes {
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  font-size:14px;
+  color:var(--muted)
+}
+details {
+  margin-top:22px;
+  background:white;
+  border:1px solid var(--line);
+  border-radius:12px;
+  padding:18px 24px
+}
+summary {
+  cursor:pointer;
+  font-weight:600
+}
+pre {
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  font:13px/1.7 Consolas,monospace;
+  max-height:280px;
+  overflow:auto
+}
+.footer {
+  margin-top:25px;
+  font-size:13px;
+  color:#82949a;
+  text-align:center
+}
+[hidden] {
+  display:none!important
+}
+@media(max-width:800px) {
+  header {
+    padding:18px 22px
+  }
+  header span {
+    display:none
+  }
+  main {
+    padding:0 18px;
+    margin-top:23px
+  }
+  h1 {
+    font-size:26px
+  }
+  .pathrow {
+    flex-wrap:wrap
+  }
+  .pathfield {
+    flex-basis:100%
+  }
+  .primary {
+    width:100%
+  }
+  .options {
+    grid-template-columns:1fr 1fr
+  }
+  .metrics {
+    grid-template-columns:1fr 1fr
+  }
+  .grid {
+    grid-template-columns:1fr
+  }
+  .metric {
+    padding:15px
+  }
+  .metric strong {
+    font-size:25px
+  }
+  .resulthead {
+    align-items:start
+  }
+  .export {
+    font-size:14px
+  }
+  .panel {
+    padding:20px
+  }
+}
+</style>
+</head>
+<body>
+<header>
+<strong>openKylin 磁盘诊断</strong>
+<span>第25组　陈锦鸿 / 曾昭晟 / 吕海齐</span>
+</header>
+<main>
+<h1>看看空间用在哪里</h1>
+<p class="intro">扫描指定文件夹，定位大文件，查看空间占用的来源。</p>
+<form class="scanner" id="form">
+<div class="pathrow">
+<div class="field pathfield">
+<label for="path">要分析的文件夹路径</label>
+<input id="path" name="path" required autocomplete="off" spellcheck="false" placeholder="例如 /home/你的用户名/Downloads 或 D:\下载">
+</div>
+<button class="primary" id="scan" type="submit">开始分析</button>
+</div>
+<div class="options">
+<div class="field">
+<label for="top">排行数量</label>
+<input id="top" type="number" min="1" max="100" value="10" required>
+</div>
+<div class="field">
+<label for="min">最小大小 MiB</label>
+<input id="min" type="number" min="0" max="1000000" step="0.1" value="0" required>
+</div>
+<div class="field">
+<label for="metric">统计口径</label>
+<select id="metric">
+<option value="auto">自动选择</option>
+<option value="apparent">逻辑文件大小</option>
+<option value="allocated">已分配块（Linux）</option>
+</select>
+</div>
+<div class="field">
+<label for="timeout">时间预算 秒</label>
+<input id="timeout" type="number" min="1" max="300" value="30" required>
+</div>
+</div>
+<p class="hint">本地只读分析。输入你有权查看的目录路径后开始扫描。</p>
+</form>
+<div id="message" class="message" role="status" aria-live="polite" hidden>
+</div>
+<div id="empty" class="empty">
+<strong>准备好开始一次扫描</strong>粘贴文件夹路径，点击“开始分析”。报告将在这里显示。</div>
+<section id="results" hidden aria-label="诊断报告">
+<div class="resulthead">
+<div>
+<h2 style="margin:0">空间概览</h2>
+<p id="result-path" class="resultpath">
+</p>
+</div>
+<button class="export" id="export">导出 JSON 报告</button>
+</div>
+<div class="metrics">
+<div class="metric">
+<label>文件占用合计</label>
+<strong id="total">
+</strong>
+<small id="basis">
+</small>
+</div>
+<div class="metric">
+<label>唯一文件</label>
+<strong id="files">
+</strong>
+<small id="dedup">
+</small>
+</div>
+<div class="metric">
+<label>发现子目录</label>
+<strong id="dirs">
+</strong>
+<small>含下级目录</small>
+</div>
+<div class="metric">
+<label>扫描耗时</label>
+<strong id="duration">
+</strong>
+<small id="entries">
+</small>
+</div>
+</div>
+<div class="grid">
+<div class="panel">
+<div class="tabrow" role="tablist" aria-label="排行类别">
+<button class="tab" id="files-tab" role="tab" aria-controls="rank-panel" aria-selected="true" data-kind="top_files">大文件排行</button>
+<button class="tab" id="dirs-tab" role="tab" aria-controls="rank-panel" aria-selected="false" data-kind="top_directories">一级子目录</button>
+</div>
+<div id="rank-panel" role="tabpanel" aria-labelledby="files-tab">
+<ol id="ranking" class="ranking">
+</ol>
+</div>
+<p class="note">条形长度表示该项占扫描文件合计的比例。</p>
+</div>
+<div class="panel">
+<h2>文件类型占比</h2>
+<div id="types" class="types-scroll">
+</div>
+<p class="note">按扩展名归类，合计与类型统计覆盖全部成功扫描的文件。</p>
+</div>
+</div>
+<div class="panel" style="margin-top:22px">
+<h2>诊断说明</h2>
+<div id="notes" class="notes">
+</div>
+</div>
+<details id="skip-details">
+<summary id="skip-title">查看跳过项</summary>
+<pre id="skips">
+</pre>
+</details>
+</section>
+<p class="footer">只读扫描 · Python 本地服务 · 数据由当前浏览器展示</p>
+</main>
+<script>
+'use strict';
+const config = __APP_CONFIG__;
+const $ = id => document.getElementById(id);
+let currentReport = null;
+let rankingKind = 'top_files';
+const numberFormat = new Intl.NumberFormat('zh-CN');
+function size(bytes)  {
+  let value=bytes;
+  const units=['B','KiB','MiB','GiB','TiB'];
+  let i=0;
+  while(value>=1024&&i<units.length-1) {
+    value/=1024;
+    i++;
+  }
+return value.toLocaleString('zh-CN', {
+    maximumFractionDigits:2
+  })+' '+units[i];
+}
+function el(tag, className, content)  {
+  const node=document.createElement(tag);
+  if(className)node.className=className;
+  if(content!==undefined)node.textContent=content;
+  return node;
+}
+function message(content, kind='')  {
+  $('message').hidden=false;
+  $('message').className='message '+kind;
+  $('message').textContent=content;
+}
+function track(percent)  {
+  const node=el('div','track');
+  const bar=el('div','bar');
+  bar.style.width=Math.max(0,Math.min(100,percent))+'%';
+  node.append(bar);
+  return node;
+}
+function drawRanking()  {
+  const root=$('ranking');
+  root.replaceChildren();
+  const items=currentReport[rankingKind];
+  if(!items.length) {
+    root.append(el('li','note','当前条件下没有可显示的排行项目。'));
+    return;
+  }
+for(const item of items) {
+    const li=el('li');
+    const row=el('div','filerow');
+    const name=item.path.split(/[\\/]/).pop()||item.path;
+    row.append(el('span','filename',name),el('span','filesize',size(item.bytes)));
+    li.append(row,el('p','filepath',item.path),track(currentReport.total_bytes?item.bytes/currentReport.total_bytes*100:0));
+    root.append(li);
+  }
+}
+function showReport(report)  {
+  currentReport=report;
+  $('results').hidden=false;
+  $('empty').hidden=true;
+  $('result-path').textContent=report.root;
+  $('total').textContent=size(report.total_bytes);
+  $('basis').textContent=report.metric==='allocated'?'按文件已分配块统计':'按逻辑文件大小统计';
+  $('files').textContent=numberFormat.format(report.files);
+  $('dirs').textContent=numberFormat.format(report.directories);
+  $('dedup').textContent='已去重 '+report.hardlinks_deduplicated+' 个硬链接';
+  $('duration').textContent=report.elapsed_seconds.toFixed(2)+' s';
+  $('entries').textContent='处理 '+numberFormat.format(report.entries_seen)+' 个目录项';
+  drawRanking();
+  $('types').replaceChildren();
+  if(!report.types.length)$('types').append(el('p','note','目录中没有成功统计的常规文件。'));
+  for(const type of report.types) {
+    const node=el('div','type');
+    const row=el('div','filerow');
+    row.append(el('span','filename',type.extension+' · '+type.files+' 个'),el('span','filesize',type.percent.toFixed(1)+'%'));
+    node.append(row,track(type.percent),el('p','filepath',size(type.bytes)));
+    $('types').append(node);
+  }
+const notes=[];
+  if(report.top_files.length)notes.push('当前排行中最大的文件为 '+JSON.stringify(report.top_files[0].path)+'，占用 '+size(report.top_files[0].bytes)+'。可优先人工核对用途与备份情况。');
+  notes.push('排行阈值只影响列表，文件合计与类型占比仍覆盖本次成功统计的全部文件。');
+  notes.push('目录自身元数据未计入合计。硬链接按首次发现路径去重，块统计与实际可回收空间可能不同。');
+  if(report.status==='partial')notes.push('本次扫描部分完成，请结合跳过原因判断结果覆盖范围。');
+  $('notes').replaceChildren(...notes.map(text=>el('p','',text)));
+  const count=Object.values(report.skipped_counts).reduce((sum,n)=>sum+n,0);
+  $('skip-title').textContent='查看跳过项（'+count+'）';
+  $('skips').textContent=count?JSON.stringify( {
+    原因统计:report.skipped_counts,明细:report.skipped_details,明细截断:report.skipped_details_truncated
+  },null,2):'没有跳过项。';
+  message(report.status==='partial'?'扫描部分完成。已显示有效结果，跳过原因见下方明细。':'扫描完成，报告已更新。',report.status==='partial'?'partial':'');
+}
+$('path').value=config.suggested_path;
+$('form').addEventListener('submit',async event=> {
+  event.preventDefault();
+  const button=$('scan');
+  button.disabled=true;
+  button.textContent='正在分析…';
+  $('form').setAttribute('aria-busy','true');
+  currentReport=null;
+  $('results').hidden=true;
+  $('empty').hidden=true;
+  message('正在扫描文件夹，请稍候…');
+  try {
+    const response=await fetch('/api/scan', {
+      method:'POST',headers: {
+        'Content-Type':'application/json','X-Scan-Token':config.token
+      },body:JSON.stringify( {
+        path:$('path').value.trim(),top_n:Number($('top').value),min_size:Math.round(Number($('min').value)*1048576),metric:$('metric').value,timeout:Number($('timeout').value)
+      })
+    });
+  const data=await response.json();
+  if(!response.ok||data.status==='error')throw new Error(data.error?.message||'扫描失败');
+  showReport(data);
+  }catch(error) {
+    message('扫描未完成：'+error.message,'error');
+  $('empty').hidden=false;
+  }  finally {
+    button.disabled=false;
+  button.textContent='开始分析';
+  $('form').removeAttribute('aria-busy');
+  }
+});
+document.querySelectorAll('[data-kind]').forEach(button=>button.addEventListener('click',()=> {
+  rankingKind=button.dataset.kind;
+  document.querySelectorAll('[data-kind]').forEach(item=>item.setAttribute('aria-selected',String(item===button)));
+  $('rank-panel').setAttribute('aria-labelledby',button.id);
+  if(currentReport)drawRanking();
+}));
+$('export').addEventListener('click',()=> {
+  if(!currentReport)return;
+  const url=URL.createObjectURL(new Blob([JSON.stringify(currentReport,null,2)], {
+    type:'application/json;charset=utf-8'
+  }));
+  const link=el('a');
+  link.href=url;
+  link.download='disk-report.json';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+</script>
+</body>
+</html>
+
+
